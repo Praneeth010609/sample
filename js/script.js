@@ -8,6 +8,31 @@ const GAME_CONFIG = {
   groundY: 455,
 };
 
+// Solid platforms matching the cliffs and stepping basalt rocks
+const platforms = [
+  { x: 0, y: 455, width: 205, height: 145, type: "cliff" },
+  { x: 595, y: 455, width: 205, height: 145, type: "cliff" },
+  { x: 261, y: 484, width: 68, height: 32, type: "rock" },
+  { x: 363, y: 470, width: 74, height: 34, type: "rock" },
+  { x: 472, y: 488, width: 66, height: 32, type: "rock" },
+];
+
+// Solid volcanic boulder obstacles
+const obstacles = [
+  { x: 26, y: 423, width: 34, height: 32 },
+  { x: 650, y: 419, width: 42, height: 36 },
+  { x: 728, y: 429, width: 32, height: 26 },
+];
+
+function isColliding(a, b) {
+  return (
+    a.x < b.x + b.width &&
+    a.x + a.width > b.x &&
+    a.y < b.y + b.height &&
+    a.y + a.height > b.y
+  );
+}
+
 // Player character properties
 const player = {
   x: 120,
@@ -140,7 +165,31 @@ function updatePlayer(dt) {
   }
 
   player.x += player.vx * dt;
+  const solids = [...platforms, ...obstacles];
+  for (const solid of solids) {
+    if (isColliding(player, solid)) {
+      if (player.vx > 0) {
+        player.x = solid.x - player.width;
+      } else if (player.vx < 0) {
+        player.x = solid.x + solid.width;
+      }
+      player.vx = 0;
+    }
+  }
+
   player.y += player.vy * dt;
+  player.onGround = false;
+  for (const solid of solids) {
+    if (isColliding(player, solid)) {
+      if (player.vy > 0) {
+        player.y = solid.y - player.height;
+        player.onGround = true;
+      } else if (player.vy < 0) {
+        player.y = solid.y + solid.height;
+      }
+      player.vy = 0;
+    }
+  }
 
   // Advance walk animation proportional to movement speed
   const speedMag = Math.hypot(player.vx, player.vy);
@@ -490,6 +539,29 @@ function drawForegroundTerrain() {
   ctx.lineTo(79, 430);
   ctx.closePath();
   ctx.fill();
+
+  // Solid volcanic boulder obstacles
+  for (const obs of obstacles) {
+    ctx.fillStyle = "#292524";
+    ctx.beginPath();
+    ctx.moveTo(obs.x + 2, obs.y + obs.height);
+    ctx.lineTo(obs.x, obs.y + obs.height * 0.45);
+    ctx.lineTo(obs.x + obs.width * 0.3, obs.y);
+    ctx.lineTo(obs.x + obs.width * 0.78, obs.y + obs.height * 0.12);
+    ctx.lineTo(obs.x + obs.width, obs.y + obs.height * 0.58);
+    ctx.lineTo(obs.x + obs.width - 2, obs.y + obs.height);
+    ctx.closePath();
+    ctx.fill();
+
+    // Subtle ember rim highlight on top edge
+    ctx.strokeStyle = "#7c2d12";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(obs.x, obs.y + obs.height * 0.45);
+    ctx.lineTo(obs.x + obs.width * 0.3, obs.y);
+    ctx.lineTo(obs.x + obs.width * 0.78, obs.y + obs.height * 0.12);
+    ctx.stroke();
+  }
 }
 
 function drawEmbers(dt, t) {
