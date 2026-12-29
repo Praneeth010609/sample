@@ -4,6 +4,26 @@ const ctx = canvas.getContext("2d");
 const GAME_CONFIG = {
   width: 800,
   height: 600,
+  gravity: 1400,
+  groundY: 455,
+};
+
+// Player character properties
+const player = {
+  x: 120,
+  y: GAME_CONFIG.groundY - 48,
+  width: 28,
+  height: 48,
+  vx: 0,
+  vy: 0,
+  speed: 220,
+  jumpForce: -520,
+  onGround: true,
+  facing: 1, // 1 = right, -1 = left
+  health: 100,
+  maxHealth: 100,
+  score: 0,
+  isAlive: true,
 };
 
 let animationTime = 0;
@@ -350,6 +370,86 @@ function drawEmbers(dt, t) {
   ctx.globalAlpha = 1;
 }
 
+function drawPlayer(t) {
+  const bob = player.onGround ? Math.sin(t * 4) * 1.2 : 0;
+
+  ctx.save();
+  ctx.translate(player.x + player.width / 2, player.y + player.height);
+  ctx.scale(player.facing, 1);
+
+  // Soft ground shadow
+  ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 14, 4, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Backpack
+  ctx.fillStyle = "#92400e";
+  ctx.fillRect(-15, -34 + bob, 9, 20);
+  ctx.fillStyle = "#b45309";
+  ctx.fillRect(-14, -32 + bob, 7, 6);
+
+  // Legs / boots
+  ctx.fillStyle = "#334155";
+  ctx.fillRect(-8, -16, 6, 12);
+  ctx.fillRect(2, -16, 6, 12);
+  ctx.fillStyle = "#1f2937";
+  ctx.fillRect(-9, -6, 8, 6);
+  ctx.fillRect(2, -6, 9, 6);
+
+  // Explorer jacket (torso)
+  ctx.fillStyle = "#0ea5e9";
+  ctx.fillRect(-10, -34 + bob, 20, 20);
+  // Jacket stripe
+  ctx.fillStyle = "#facc15";
+  ctx.fillRect(-10, -24 + bob, 20, 3);
+
+  // Arm
+  ctx.fillStyle = "#0284c7";
+  ctx.fillRect(6, -32 + bob, 6, 14);
+  ctx.fillStyle = "#f5d0a9";
+  ctx.fillRect(6, -19 + bob, 5, 4);
+
+  // Head
+  ctx.fillStyle = "#f5d0a9";
+  ctx.beginPath();
+  ctx.arc(1, -40 + bob, 8.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Eye
+  ctx.fillStyle = "#0f172a";
+  ctx.fillRect(4, -42 + bob, 2.5, 2.5);
+
+  // Expedition helmet
+  ctx.fillStyle = "#eab308";
+  ctx.beginPath();
+  ctx.arc(0, -42 + bob, 9.5, Math.PI, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillRect(-10, -43 + bob, 22, 3);
+
+  // Glowing headlamp
+  ctx.fillStyle = "#fef08a";
+  ctx.beginPath();
+  ctx.arc(9, -45 + bob, 2.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Subtle headlamp beam
+  const beamGrad = ctx.createLinearGradient(11, -45 + bob, 58, -45 + bob);
+  beamGrad.addColorStop(0, "rgba(254, 240, 138, 0.28)");
+  beamGrad.addColorStop(1, "rgba(254, 240, 138, 0)");
+  ctx.fillStyle = beamGrad;
+  ctx.beginPath();
+  ctx.moveTo(10, -46 + bob);
+  ctx.lineTo(58, -58 + bob);
+  ctx.lineTo(58, -32 + bob);
+  ctx.lineTo(10, -44 + bob);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.restore();
+}
+
 function render(timestamp) {
   const dt = Math.min((timestamp - animationTime) / 1000 || 0.016, 0.05);
   animationTime = timestamp;
@@ -362,6 +462,7 @@ function render(timestamp) {
   drawMidgroundCliffs();
   drawLavaRiver(t);
   drawForegroundTerrain();
+  drawPlayer(t);
   drawEmbers(dt, t);
 
   requestAnimationFrame(render);
