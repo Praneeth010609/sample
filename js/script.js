@@ -26,6 +26,75 @@ const player = {
   isAlive: true,
 };
 
+// Keyboard input state
+const keys = {
+  left: false,
+  right: false,
+  up: false,
+  down: false,
+};
+
+function handleKeyChange(e, isPressed) {
+  switch (e.code) {
+    case "ArrowLeft":
+    case "KeyA":
+      keys.left = isPressed;
+      e.preventDefault();
+      break;
+    case "ArrowRight":
+    case "KeyD":
+      keys.right = isPressed;
+      e.preventDefault();
+      break;
+    case "ArrowUp":
+    case "KeyW":
+      keys.up = isPressed;
+      e.preventDefault();
+      break;
+    case "ArrowDown":
+    case "KeyS":
+      keys.down = isPressed;
+      e.preventDefault();
+      break;
+  }
+}
+
+window.addEventListener("keydown", (e) => handleKeyChange(e, true));
+window.addEventListener("keyup", (e) => handleKeyChange(e, false));
+
+function updatePlayer(dt) {
+  if (!player.isAlive) return;
+
+  let moveX = 0;
+  let moveY = 0;
+
+  if (keys.left) moveX -= 1;
+  if (keys.right) moveX += 1;
+  if (keys.up) moveY -= 1;
+  if (keys.down) moveY += 1;
+
+  // Normalize diagonal movement so speed stays consistent
+  if (moveX !== 0 && moveY !== 0) {
+    const inv = 1 / Math.SQRT2;
+    moveX *= inv;
+    moveY *= inv;
+  }
+
+  player.vx = moveX * player.speed;
+  player.vy = moveY * player.speed;
+
+  if (moveX !== 0) {
+    player.facing = moveX > 0 ? 1 : -1;
+  }
+
+  player.x += player.vx * dt;
+  player.y += player.vy * dt;
+
+  // Keep player within canvas boundaries
+  player.x = Math.max(0, Math.min(GAME_CONFIG.width - player.width, player.x));
+  player.y = Math.max(0, Math.min(GAME_CONFIG.height - player.height, player.y));
+}
+
 let animationTime = 0;
 
 // Ember particles rising from the volcano and lava
@@ -454,6 +523,8 @@ function render(timestamp) {
   const dt = Math.min((timestamp - animationTime) / 1000 || 0.016, 0.05);
   animationTime = timestamp;
   const t = timestamp / 1000;
+
+  updatePlayer(dt);
 
   drawSky(t);
   drawSmoke(dt, t);
