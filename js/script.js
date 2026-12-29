@@ -1358,6 +1358,42 @@ function drawHUD() {
     52
   );
 
+  // Volcanic Activity Status badge (top-right, below timer)
+  const act = levelState.activity;
+  const actLabel =
+    act < 0.25 ? "Calm" : act < 0.55 ? "Rising" : act < 0.8 ? "High" : "Critical";
+  const actColor =
+    act < 0.25 ? "#4ade80" : act < 0.55 ? "#facc15" : act < 0.8 ? "#fb923c" : "#ef4444";
+
+  ctx.fillStyle = "rgba(20, 12, 10, 0.72)";
+  ctx.strokeStyle = actColor;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(GAME_CONFIG.width - 172, 86, 156, 46, 8);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.textAlign = "left";
+  ctx.textBaseline = "top";
+  ctx.fillStyle = "#cbd5e1";
+  ctx.font = "bold 11px system-ui, -apple-system, sans-serif";
+  ctx.fillText("Activity:", GAME_CONFIG.width - 160, 94);
+
+  ctx.textAlign = "right";
+  ctx.fillStyle = actColor;
+  ctx.font = "bold 11px system-ui, -apple-system, sans-serif";
+  ctx.fillText(actLabel, GAME_CONFIG.width - 28, 94);
+
+  // Activity progress bar
+  ctx.fillStyle = "#292524";
+  ctx.beginPath();
+  ctx.roundRect(GAME_CONFIG.width - 160, 113, 132, 9, 4);
+  ctx.fill();
+  ctx.fillStyle = actColor;
+  ctx.beginPath();
+  ctx.roundRect(GAME_CONFIG.width - 160, 113, 132 * act, 9, 4);
+  ctx.fill();
+
   if (levelState.status === "complete") {
     ctx.fillStyle = "rgba(10, 6, 5, 0.72)";
     ctx.fillRect(0, 0, GAME_CONFIG.width, GAME_CONFIG.height);
