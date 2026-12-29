@@ -33,6 +33,66 @@ const samples = [
   { x: 616, y: 410, width: 20, height: 26, value: 25, collected: false, phase: 4.8 },
 ];
 
+// Pickup feedback effects (floating popups and sparkle bursts)
+const pickupPopups = [];
+const pickupParticles = [];
+
+function spawnPickupEffect(sample) {
+  const cx = sample.x + sample.width / 2;
+  const cy = sample.y + sample.height / 2;
+
+  pickupPopups.push({
+    x: cx,
+    y: cy - 8,
+    text: `+${sample.value}`,
+    life: 1.0,
+    maxLife: 1.0,
+  });
+
+  for (let i = 0; i < 12; i++) {
+    const angle = (Math.PI * 2 * i) / 12 + Math.random() * 0.3;
+    const speed = 45 + Math.random() * 85;
+    pickupParticles.push({
+      x: cx,
+      y: cy,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 20,
+      size: 2 + Math.random() * 2.5,
+      color: i % 2 === 0 ? "#fde047" : "#f97316",
+      life: 0.55 + Math.random() * 0.25,
+      maxLife: 0.8,
+    });
+  }
+}
+
+function detectSamplePickups() {
+  for (const sample of samples) {
+    if (!sample.collected && isColliding(player, sample)) {
+      sample.collected = true;
+      player.score += sample.value;
+      spawnPickupEffect(sample);
+    }
+  }
+}
+
+function updatePickupEffects(dt) {
+  for (let i = pickupPopups.length - 1; i >= 0; i--) {
+    const p = pickupPopups[i];
+    p.y -= 38 * dt;
+    p.life -= dt;
+    if (p.life <= 0) pickupPopups.splice(i, 1);
+  }
+
+  for (let i = pickupParticles.length - 1; i >= 0; i--) {
+    const pt = pickupParticles[i];
+    pt.x += pt.vx * dt;
+    pt.y += pt.vy * dt;
+    pt.vy += 120 * dt;
+    pt.life -= dt;
+    if (pt.life <= 0) pickupParticles.splice(i, 1);
+  }
+}
+
 function isColliding(a, b) {
   return (
     a.x < b.x + b.width &&
@@ -201,12 +261,8 @@ function updatePlayer(dt) {
   }
 
   // Collect volcanic samples on overlap
-  for (const sample of samples) {
-    if (!sample.collected && isColliding(player, sample)) {
-      sample.collected = true;
-      player.score += sample.value;
-    }
-  }
+  detectSamplePickups();
+  updatePickupEffects(dt);
 
   // Advance walk animation proportional to movement speed
   const speedMag = Math.hypot(player.vx, player.vy);
@@ -740,6 +796,72 @@ function drawPlayer(t) {
   ctx.restore();
 }
 
+function drawPickupEffects() {
+  // Sparkle burst particles
+  for (const pt of pickupParticles) {
+    ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+    ctx.fillStyle = pt.color;
+    ctx.beginPath();
+    ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Floating "+value" score popups
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = "bold 16px system-ui, -apple-system, sans-serif";
+  for (const p of pickupPopups) {
+    const alpha = Math.max(0, p.life / p.maxLife);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = "#140c0a";
+    ctx.fillText(p.text, p.x + 1, p.y + 1);
+    ctx.fillStyle = "#fde047";
+    ctx.fillText(p.text, p.x, p.y);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawHUD() {
+  const collectedCount = samples.filter((s) => s.collected).length;
+  const totalCount = samples.length;
+
+  ctx.save();
+  ctx.fillStyle = "rgba(20, 12, 10, 0.72)";
+  ctx.strokeStyle = "rgba(249, 115, 22, 0.65)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(16, 16, 196, 56, 8);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.textAlign = "left";
+  ctx.textBaseline = "top";
+  ctx.fillStyle = "#fde047";
+  ctx.font = "bold 15px system-ui, -apple-system, sans-serif";
+  ctx.fillText(`Samples: ${collectedCount} / ${totalCount}`, 28, 25);
+
+  ctx.fillStyle = "#f8fafc";
+  ctx.font = "14px system-ui, -apple-system, sans-serif";
+  ctx.fillText(`Score: ${player.score}`, 28, 48);
+
+  if (collectedCount === totalCount) {
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "rgba(20, 12, 10, 0.78)";
+    ctx.strokeStyle = "#fde047";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(GAME_CONFIG.width / 2 - 150, 20, 300, 44, 10);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#fde047";
+    ctx.font = "bold 18px system-ui, -apple-system, sans-serif";
+    ctx.fillText("All Samples Collected!", GAME_CONFIG.width / 2, 42);
+  }
+  ctx.restore();
+}
+
 function render(timestamp) {
   const dt = Math.min((timestamp - animationTime) / 1000 || 0.016, 0.05);
   animationTime = timestamp;
@@ -756,7 +878,9 @@ function render(timestamp) {
   drawForegroundTerrain();
   drawSamples(t);
   drawPlayer(t);
+  drawPickupEffects();
   drawEmbers(dt, t);
+  drawHUD();
 
   requestAnimationFrame(render);
 }
