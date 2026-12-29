@@ -219,6 +219,7 @@ function resetLevel() {
   levelState.elapsedTime = 0;
   levelState.timeRemaining = LEVEL_CONFIG.timeLimit;
   levelState.failReason = "";
+  levelState.scoreBreakdown = null;
   levelState.activity = 0;
   levelState.shakeTimer = 0;
   levelState.shakeIntensity = 0;
