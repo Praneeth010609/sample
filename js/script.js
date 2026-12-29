@@ -24,6 +24,15 @@ const obstacles = [
   { x: 728, y: 429, width: 32, height: 26 },
 ];
 
+// Collectible volcanic sample objects (glowing magma crystals)
+const samples = [
+  { x: 162, y: 412, width: 20, height: 26, value: 10, collected: false, phase: 0 },
+  { x: 285, y: 440, width: 20, height: 26, value: 15, collected: false, phase: 1.2 },
+  { x: 390, y: 426, width: 20, height: 26, value: 20, collected: false, phase: 2.4 },
+  { x: 495, y: 444, width: 20, height: 26, value: 15, collected: false, phase: 3.6 },
+  { x: 616, y: 410, width: 20, height: 26, value: 25, collected: false, phase: 4.8 },
+];
+
 function isColliding(a, b) {
   return (
     a.x < b.x + b.width &&
@@ -188,6 +197,14 @@ function updatePlayer(dt) {
         player.y = solid.y + solid.height;
       }
       player.vy = 0;
+    }
+  }
+
+  // Collect volcanic samples on overlap
+  for (const sample of samples) {
+    if (!sample.collected && isColliding(player, sample)) {
+      sample.collected = true;
+      player.score += sample.value;
     }
   }
 
@@ -585,6 +602,59 @@ function drawEmbers(dt, t) {
   ctx.globalAlpha = 1;
 }
 
+function drawSamples(t) {
+  for (const s of samples) {
+    if (s.collected) continue;
+
+    const bob = Math.sin(t * 3.2 + s.phase) * 4;
+    const cx = s.x + s.width / 2;
+    const cy = s.y + s.height / 2 + bob;
+    const pulse = 0.75 + Math.sin(t * 4.5 + s.phase) * 0.25;
+
+    ctx.save();
+
+    // Glowing radial aura
+    const aura = ctx.createRadialGradient(cx, cy, 2, cx, cy, 22);
+    aura.addColorStop(0, `rgba(253, 224, 71, ${0.45 * pulse})`);
+    aura.addColorStop(0.5, `rgba(249, 115, 22, ${0.25 * pulse})`);
+    aura.addColorStop(1, "rgba(249, 115, 22, 0)");
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 22, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Faceted volcanic crystal body
+    ctx.fillStyle = "#f97316";
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - 13);
+    ctx.lineTo(cx + 9, cy - 2);
+    ctx.lineTo(cx + 6, cy + 12);
+    ctx.lineTo(cx, cy + 14);
+    ctx.lineTo(cx - 6, cy + 12);
+    ctx.lineTo(cx - 9, cy - 2);
+    ctx.closePath();
+    ctx.fill();
+
+    // Bright inner facet
+    ctx.fillStyle = "#fde047";
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - 10);
+    ctx.lineTo(cx + 5, cy - 1);
+    ctx.lineTo(cx, cy + 9);
+    ctx.lineTo(cx - 4, cy - 1);
+    ctx.closePath();
+    ctx.fill();
+
+    // Specular glint
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(cx - 2, cy - 5, 1.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+}
+
 function drawPlayer(t) {
   const isMoving = Math.hypot(player.vx, player.vy) > 10;
   const bob = isMoving ? Math.abs(Math.sin(player.walkCycle)) * -3 : Math.sin(t * 4) * 1.2;
@@ -684,6 +754,7 @@ function render(timestamp) {
   drawMidgroundCliffs();
   drawLavaRiver(t);
   drawForegroundTerrain();
+  drawSamples(t);
   drawPlayer(t);
   drawEmbers(dt, t);
 
