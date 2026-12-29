@@ -17,9 +17,13 @@ const player = {
   vx: 0,
   vy: 0,
   speed: 220,
+  sprintMultiplier: 1.45,
+  acceleration: 1800,
+  friction: 1500,
   jumpForce: -520,
   onGround: true,
   facing: 1, // 1 = right, -1 = left
+  walkCycle: 0,
   health: 100,
   maxHealth: 100,
   score: 0,
@@ -32,35 +36,70 @@ const keys = {
   right: false,
   up: false,
   down: false,
+  sprint: false,
 };
 
+// Track last pressed horizontal/vertical direction for instant reversal
+let lastDirX = 0;
+let lastDirY = 0;
+
+function resetKeys() {
+  keys.left = false;
+  keys.right = false;
+  keys.up = false;
+  keys.down = false;
+  keys.sprint = false;
+  lastDirX = 0;
+  lastDirY = 0;
+}
+
 function handleKeyChange(e, isPressed) {
+  if (isPressed && e.repeat) return;
+
   switch (e.code) {
     case "ArrowLeft":
     case "KeyA":
       keys.left = isPressed;
+      if (isPressed) lastDirX = -1;
       e.preventDefault();
       break;
     case "ArrowRight":
     case "KeyD":
       keys.right = isPressed;
+      if (isPressed) lastDirX = 1;
       e.preventDefault();
       break;
     case "ArrowUp":
     case "KeyW":
       keys.up = isPressed;
+      if (isPressed) lastDirY = -1;
       e.preventDefault();
       break;
     case "ArrowDown":
     case "KeyS":
       keys.down = isPressed;
+      if (isPressed) lastDirY = 1;
       e.preventDefault();
+      break;
+    case "ShiftLeft":
+    case "ShiftRight":
+      keys.sprint = isPressed;
       break;
   }
 }
 
 window.addEventListener("keydown", (e) => handleKeyChange(e, true));
 window.addEventListener("keyup", (e) => handleKeyChange(e, false));
+window.addEventListener("blur", resetKeys);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) resetKeys();
+});
+
+function approach(current, target, maxDelta) {
+  if (current < target) return Math.min(current + maxDelta, target);
+  if (current > target) return Math.max(current - maxDelta, target);
+  return target;
+}
 
 function updatePlayer(dt) {
   if (!player.isAlive) return;
@@ -68,10 +107,13 @@ function updatePlayer(dt) {
   let moveX = 0;
   let moveY = 0;
 
-  if (keys.left) moveX -= 1;
-  if (keys.right) moveX += 1;
-  if (keys.up) moveY -= 1;
-  if (keys.down) moveY += 1;
+  if (keys.left && keys.right) moveX = lastDirX;
+  else if (keys.left) moveX = -1;
+  else if (keys.right) moveX = 1;
+
+  if (keys.up && keys.down) moveY = lastDirY;
+  else if (keys.up) moveY = -1;
+  else if (keys.down) moveY = 1;
 
   // Normalize diagonal movement so speed stays consistent
   if (moveX !== 0 && moveY !== 0) {
@@ -80,8 +122,18 @@ function updatePlayer(dt) {
     moveY *= inv;
   }
 
-  player.vx = moveX * player.speed;
-  player.vy = moveY * player.speed;
+  const maxSpeed = keys.sprint
+    ? player.speed * player.sprintMultiplier
+    : player.speed;
+
+  const targetVx = moveX * maxSpeed;
+  const targetVy = moveY * maxSpeed;
+
+  const rateX = moveX !== 0 ? player.acceleration : player.friction;
+  const rateY = moveY !== 0 ? player.acceleration : player.friction;
+
+  player.vx = approach(player.vx, targetVx, rateX * dt);
+  player.vy = approach(player.vy, targetVy, rateY * dt);
 
   if (moveX !== 0) {
     player.facing = moveX > 0 ? 1 : -1;
@@ -90,9 +142,31 @@ function updatePlayer(dt) {
   player.x += player.vx * dt;
   player.y += player.vy * dt;
 
-  // Keep player within canvas boundaries
-  player.x = Math.max(0, Math.min(GAME_CONFIG.width - player.width, player.x));
-  player.y = Math.max(0, Math.min(GAME_CONFIG.height - player.height, player.y));
+  // Advance walk animation proportional to movement speed
+  const speedMag = Math.hypot(player.vx, player.vy);
+  if (speedMag > 10) {
+    player.walkCycle += (speedMag / 22) * dt;
+  } else {
+    player.walkCycle = 0;
+  }
+
+  // Keep player within canvas boundaries and stop velocity on wall hit
+  const maxX = GAME_CONFIG.width - player.width;
+  const maxY = GAME_CONFIG.height - player.height;
+  if (player.x < 0) {
+    player.x = 0;
+    player.vx = 0;
+  } else if (player.x > maxX) {
+    player.x = maxX;
+    player.vx = 0;
+  }
+  if (player.y < 0) {
+    player.y = 0;
+    player.vy = 0;
+  } else if (player.y > maxY) {
+    player.y = maxY;
+    player.vy = 0;
+  }
 }
 
 let animationTime = 0;
@@ -440,7 +514,10 @@ function drawEmbers(dt, t) {
 }
 
 function drawPlayer(t) {
-  const bob = player.onGround ? Math.sin(t * 4) * 1.2 : 0;
+  const isMoving = Math.hypot(player.vx, player.vy) > 10;
+  const bob = isMoving ? Math.abs(Math.sin(player.walkCycle)) * -3 : Math.sin(t * 4) * 1.2;
+  const legSwing = isMoving ? Math.sin(player.walkCycle) * 5 : 0;
+  const lean = (player.vx / (player.speed * player.sprintMultiplier)) * 0.12 * player.facing;
 
   ctx.save();
   ctx.translate(player.x + player.width / 2, player.y + player.height);
@@ -452,6 +529,8 @@ function drawPlayer(t) {
   ctx.ellipse(0, 0, 14, 4, 0, 0, Math.PI * 2);
   ctx.fill();
 
+  ctx.rotate(lean);
+
   // Backpack
   ctx.fillStyle = "#92400e";
   ctx.fillRect(-15, -34 + bob, 9, 20);
@@ -460,11 +539,11 @@ function drawPlayer(t) {
 
   // Legs / boots
   ctx.fillStyle = "#334155";
-  ctx.fillRect(-8, -16, 6, 12);
-  ctx.fillRect(2, -16, 6, 12);
+  ctx.fillRect(-8 + legSwing, -16, 6, 12);
+  ctx.fillRect(2 - legSwing, -16, 6, 12);
   ctx.fillStyle = "#1f2937";
-  ctx.fillRect(-9, -6, 8, 6);
-  ctx.fillRect(2, -6, 9, 6);
+  ctx.fillRect(-9 + legSwing, -6, 8, 6);
+  ctx.fillRect(2 - legSwing, -6, 9, 6);
 
   // Explorer jacket (torso)
   ctx.fillStyle = "#0ea5e9";
