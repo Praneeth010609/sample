@@ -17,14 +17,44 @@ const LEVEL_CONFIG = {
 };
 
 const levelState = {
-  status: "playing", // "playing" | "complete"
+  status: "playing", // "playing" | "complete" | "gameover"
   allSamplesCollected: false,
   extractionZone: { x: 718, y: 407, width: 56, height: 48 },
+  elapsedTime: 0,
+  activity: 0, // 0.0 (calm) -> 1.0 (intense)
+  shakeTimer: 0,
+  shakeIntensity: 0,
 };
+
+// Falling magma rock hazards spawned by volcanic activity
+const magmaRocks = [];
+let rockSpawnTimer = 2.6;
+
+function triggerShake(intensity = 6, duration = 0.25) {
+  levelState.shakeIntensity = Math.max(levelState.shakeIntensity, intensity);
+  levelState.shakeTimer = Math.max(levelState.shakeTimer, duration);
+}
+
+function damagePlayer(amount) {
+  if (player.invincibleTimer > 0 || !player.isAlive || levelState.status !== "playing") return;
+  player.health = Math.max(0, player.health - amount);
+  player.invincibleTimer = 1.1;
+  triggerShake(7, 0.28);
+  if (player.health <= 0) {
+    player.isAlive = false;
+    levelState.status = "gameover";
+  }
+}
 
 function resetLevel() {
   levelState.status = "playing";
   levelState.allSamplesCollected = false;
+  levelState.elapsedTime = 0;
+  levelState.activity = 0;
+  levelState.shakeTimer = 0;
+  levelState.shakeIntensity = 0;
+  magmaRocks.length = 0;
+  rockSpawnTimer = 2.6;
   player.x = 120;
   player.y = GAME_CONFIG.groundY - player.height;
   player.vx = 0;
@@ -191,7 +221,7 @@ function handleKeyChange(e, isPressed) {
 
   if (
     isPressed &&
-    levelState.status === "complete" &&
+    (levelState.status === "complete" || levelState.status === "gameover") &&
     (e.code === "KeyR" || e.code === "Enter")
   ) {
     resetLevel();
@@ -244,8 +274,106 @@ function approach(current, target, maxDelta) {
   return target;
 }
 
+function updateVolcanicHazards(dt, t) {
+  if (levelState.status !== "playing") return;
+
+  levelState.elapsedTime += dt;
+  const collectedCount = samples.filter((s) => s.collected).length;
+  // Activity increases with collected samples and elapsed time
+  const sampleFactor = collectedCount / samples.length;
+  const timeFactor = Math.min(1, levelState.elapsedTime / 60);
+  levelState.activity = Math.min(1, sampleFactor * 0.65 + timeFactor * 0.35);
+
+  if (player.invincibleTimer > 0) {
+    player.invincibleTimer = Math.max(0, player.invincibleTimer - dt);
+  }
+  if (levelState.shakeTimer > 0) {
+    levelState.shakeTimer = Math.max(0, levelState.shakeTimer - dt);
+    if (levelState.shakeTimer === 0) levelState.shakeIntensity = 0;
+  }
+
+  // Spawn falling magma rocks faster as volcanic activity rises
+  rockSpawnTimer -= dt;
+  if (rockSpawnTimer <= 0) {
+    const x = 60 + Math.random() * (GAME_CONFIG.width - 120);
+    const radius = 8 + Math.random() * 5;
+    magmaRocks.push({
+      x,
+      y: -radius * 2,
+      radius,
+      speedY: 160 + levelState.activity * 130 + Math.random() * 40,
+      speedX: (Math.random() - 0.5) * 40,
+    });
+    rockSpawnTimer = Math.max(0.75, 2.5 - levelState.activity * 1.55);
+  }
+
+  // Update magma rocks and check collision with player
+  for (let i = magmaRocks.length - 1; i >= 0; i--) {
+    const r = magmaRocks[i];
+    r.x += r.speedX * dt;
+    r.y += r.speedY * dt;
+
+    const rockBox = {
+      x: r.x - r.radius,
+      y: r.y - r.radius,
+      width: r.radius * 2,
+      height: r.radius * 2,
+    };
+    if (isColliding(player, rockBox)) {
+      damagePlayer(LEVEL_CONFIG.lavaDamage);
+      magmaRocks.splice(i, 1);
+      continue;
+    }
+
+    if (r.y - r.radius > GAME_CONFIG.height) {
+      magmaRocks.splice(i, 1);
+    }
+  }
+
+  // Check active steam vents
+  for (const vent of steamVents) {
+    const cyclePos = (t + vent.phase) % vent.cycle;
+    const isActive = cyclePos < vent.activeDuration;
+    if (isActive) {
+      const ventBox = {
+        x: vent.x,
+        y: vent.y - vent.height,
+        width: vent.width,
+        height: vent.height,
+      };
+      if (isColliding(player, ventBox)) {
+        damagePlayer(LEVEL_CONFIG.ventDamage);
+      }
+    }
+  }
+}
+
+function drawMagmaRocks() {
+  for (const r of magmaRocks) {
+    // Glowing outer trail
+    const grad = ctx.createRadialGradient(r.x, r.y, 2, r.x, r.y, r.radius * 2.1);
+    grad.addColorStop(0, "rgba(253, 224, 71, 0.9)");
+    grad.addColorStop(0.45, "rgba(249, 115, 22, 0.6)");
+    grad.addColorStop(1, "rgba(234, 88, 12, 0)");
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(r.x, r.y, r.radius * 2.1, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Molten rock core
+    ctx.fillStyle = "#292524";
+    ctx.beginPath();
+    ctx.arc(r.x, r.y, r.radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = "#fb923c";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+}
+
 function updatePlayer(dt) {
-  if (!player.isAlive || levelState.status === "complete") return;
+  if (!player.isAlive || levelState.status !== "playing") return;
 
   let moveX = 0;
   let moveY = 0;
@@ -776,6 +904,9 @@ function drawPlayer(t) {
   const lean = (player.vx / (player.speed * player.sprintMultiplier)) * 0.12 * player.facing;
 
   ctx.save();
+  if (player.invincibleTimer > 0 && Math.floor(player.invincibleTimer * 12) % 2 === 0) {
+    ctx.globalAlpha = 0.45;
+  }
   ctx.translate(player.x + player.width / 2, player.y + player.height);
   ctx.scale(player.facing, 1);
 
@@ -1034,6 +1165,36 @@ function drawHUD() {
     ctx.font = "15px system-ui, -apple-system, sans-serif";
     ctx.fillText("Press Enter or R to Replay", GAME_CONFIG.width / 2, GAME_CONFIG.height / 2 + 54);
   }
+  if (levelState.status === "gameover") {
+    ctx.fillStyle = "rgba(10, 6, 5, 0.78)";
+    ctx.fillRect(0, 0, GAME_CONFIG.width, GAME_CONFIG.height);
+
+    ctx.fillStyle = "#1c0f0b";
+    ctx.strokeStyle = "#ef4444";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.roundRect(GAME_CONFIG.width / 2 - 190, GAME_CONFIG.height / 2 - 85, 380, 170, 14);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#f87171";
+    ctx.font = "bold 30px system-ui, -apple-system, sans-serif";
+    ctx.fillText("Expedition Failed!", GAME_CONFIG.width / 2, GAME_CONFIG.height / 2 - 30);
+
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "17px system-ui, -apple-system, sans-serif";
+    ctx.fillText(
+      `Samples: ${collectedCount}/${totalCount}   •   Score: ${player.score}`,
+      GAME_CONFIG.width / 2,
+      GAME_CONFIG.height / 2 + 12
+    );
+
+    ctx.fillStyle = "#fde047";
+    ctx.font = "15px system-ui, -apple-system, sans-serif";
+    ctx.fillText("Press Enter or R to Retry", GAME_CONFIG.width / 2, GAME_CONFIG.height / 2 + 52);
+  }
   ctx.restore();
 }
 
@@ -1043,6 +1204,14 @@ function render(timestamp) {
   const t = timestamp / 1000;
 
   updatePlayer(dt);
+  updateVolcanicHazards(dt, t);
+
+  ctx.save();
+  if (levelState.shakeTimer > 0) {
+    const sx = (Math.random() - 0.5) * levelState.shakeIntensity * 2;
+    const sy = (Math.random() - 0.5) * levelState.shakeIntensity * 2;
+    ctx.translate(sx, sy);
+  }
 
   drawSky(t);
   drawSmoke(dt, t);
@@ -1053,10 +1222,13 @@ function render(timestamp) {
   drawForegroundTerrain();
   drawExtractionZone(t);
   drawSteamVents(t);
+  drawMagmaRocks();
   drawSamples(t);
   drawPlayer(t);
   drawPickupEffects();
   drawEmbers(dt, t);
+  ctx.restore();
+
   drawHUD();
 
   requestAnimationFrame(render);
