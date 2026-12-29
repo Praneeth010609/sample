@@ -166,6 +166,16 @@ function updateMovingPlatforms(t) {
     p.y = p.baseY + Math.cos(t * p.speed + p.phase) * p.moveY;
     p.dx = p.x - prevX;
     p.dy = p.y - prevY;
+
+    // Carry the player smoothly when standing on top of a shifting platform
+    const onTop =
+      player.x + player.width > prevX &&
+      player.x < prevX + p.width &&
+      Math.abs(player.y + player.height - prevY) <= 4;
+    if (onTop) {
+      player.x += p.dx;
+      player.y += p.dy;
+    }
   }
 }
 
@@ -173,6 +183,17 @@ function drawMovingPlatforms() {
   for (const p of platforms) {
     if (p.type !== "moving") continue;
     ctx.save();
+
+    // Faint dashed travel track showing where the platform shifts
+    ctx.strokeStyle = "rgba(251, 146, 60, 0.25)";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([5, 5]);
+    ctx.beginPath();
+    ctx.moveTo(p.baseX - p.moveX + p.width / 2, p.baseY - p.moveY + p.height / 2);
+    ctx.lineTo(p.baseX + p.moveX + p.width / 2, p.baseY + p.moveY + p.height / 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
     ctx.fillStyle = "#292524";
     ctx.strokeStyle = "#f97316";
     ctx.lineWidth = 2;
