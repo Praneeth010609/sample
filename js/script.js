@@ -8,13 +8,90 @@ const GAME_CONFIG = {
   groundY: 455,
 };
 
-const LEVEL_CONFIG = {
-  level: 1,
-  name: "Outer Ridge",
-  hazardLevel: "Low",
-  timeLimit: 90, // seconds
-  lavaDamage: 10,
-  ventDamage: 8,
+const LEVELS = [
+  {
+    level: 1,
+    name: "Outer Ridge",
+    hazardLevel: "Low",
+    timeLimit: 90,
+    lavaDamage: 10,
+    ventDamage: 8,
+    platforms: [
+      { x: 0, y: 455, width: 205, height: 145, type: "cliff" },
+      { x: 595, y: 455, width: 205, height: 145, type: "cliff" },
+      { x: 245, y: 472, width: 88, height: 34, type: "rock" },
+      { x: 356, y: 462, width: 92, height: 34, type: "rock" },
+      { x: 471, y: 472, width: 88, height: 34, type: "rock" },
+    ],
+    steamVents: [
+      { x: 280, y: 472, width: 20, height: 58, cycle: 4.5, activeDuration: 1.1, phase: 0 },
+      { x: 505, y: 472, width: 20, height: 58, cycle: 5.0, activeDuration: 1.1, phase: 2.2 },
+    ],
+    obstacles: [
+      { x: 26, y: 425, width: 32, height: 30 },
+      { x: 690, y: 425, width: 36, height: 30 },
+    ],
+    samples: [
+      { x: 162, y: 412, width: 20, height: 26, value: 10, collected: false, phase: 0 },
+      { x: 285, y: 440, width: 20, height: 26, value: 15, collected: false, phase: 1.2 },
+      { x: 390, y: 426, width: 20, height: 26, value: 20, collected: false, phase: 2.4 },
+      { x: 495, y: 444, width: 20, height: 26, value: 15, collected: false, phase: 3.6 },
+      { x: 616, y: 410, width: 20, height: 26, value: 25, collected: false, phase: 4.8 },
+    ],
+  },
+  {
+    level: 2,
+    name: "Shifting Caldera",
+    hazardLevel: "Medium",
+    timeLimit: 75,
+    lavaDamage: 15,
+    ventDamage: 12,
+    platforms: [
+      { x: 0, y: 455, width: 185, height: 145, type: "cliff" },
+      { x: 615, y: 455, width: 185, height: 145, type: "cliff" },
+      // Shifting platforms oscillating horizontally and vertically
+      {
+        x: 225, y: 470, baseX: 225, baseY: 470, width: 78, height: 28,
+        type: "moving", moveX: 0, moveY: 42, speed: 1.6, phase: 0,
+      },
+      {
+        x: 360, y: 445, baseX: 360, baseY: 445, width: 82, height: 28,
+        type: "moving", moveX: 48, moveY: 0, speed: 1.4, phase: 1.5,
+      },
+      {
+        x: 500, y: 465, baseX: 500, baseY: 465, width: 78, height: 28,
+        type: "moving", moveX: 0, moveY: 48, speed: 1.9, phase: 3.0,
+      },
+    ],
+    steamVents: [
+      { x: 150, y: 455, width: 20, height: 68, cycle: 3.6, activeDuration: 1.2, phase: 0.4 },
+      { x: 392, y: 445, width: 20, height: 68, cycle: 3.2, activeDuration: 1.1, phase: 1.6 },
+      { x: 642, y: 455, width: 20, height: 68, cycle: 3.8, activeDuration: 1.2, phase: 2.8 },
+    ],
+    obstacles: [
+      { x: 24, y: 417, width: 34, height: 38 },
+      { x: 96, y: 425, width: 30, height: 30 },
+      { x: 680, y: 415, width: 32, height: 40 },
+    ],
+    samples: [
+      { x: 66, y: 410, width: 20, height: 26, value: 15, collected: false, phase: 0.2 },
+      { x: 254, y: 395, width: 20, height: 26, value: 20, collected: false, phase: 1.1 },
+      { x: 390, y: 395, width: 20, height: 26, value: 25, collected: false, phase: 2.0 },
+      { x: 528, y: 390, width: 20, height: 26, value: 20, collected: false, phase: 2.9 },
+      { x: 626, y: 410, width: 20, height: 26, value: 25, collected: false, phase: 3.8 },
+      { x: 730, y: 365, width: 20, height: 26, value: 30, collected: false, phase: 4.7 },
+    ],
+  },
+];
+
+let currentLevelIndex = 0;
+let LEVEL_CONFIG = {
+  level: LEVELS[0].level,
+  name: LEVELS[0].name,
+  hazardLevel: LEVELS[0].hazardLevel,
+  timeLimit: LEVELS[0].timeLimit,
+  lavaDamage: LEVELS[0].lavaDamage,
+  ventDamage: LEVELS[0].ventDamage,
 };
 
 const levelState = {
@@ -55,6 +132,59 @@ function damagePlayer(amount) {
     player.isAlive = false;
     levelState.failReason = "Out of Health!";
     levelState.status = "gameover";
+  }
+}
+
+function loadLevel(levelNumber) {
+  currentLevelIndex = Math.max(0, Math.min(LEVELS.length - 1, levelNumber - 1));
+  const data = LEVELS[currentLevelIndex];
+  LEVEL_CONFIG = {
+    level: data.level,
+    name: data.name,
+    hazardLevel: data.hazardLevel,
+    timeLimit: data.timeLimit,
+    lavaDamage: data.lavaDamage,
+    ventDamage: data.ventDamage,
+  };
+  platforms.length = 0;
+  for (const p of data.platforms) platforms.push({ ...p });
+  steamVents.length = 0;
+  for (const v of data.steamVents) steamVents.push({ ...v });
+  obstacles.length = 0;
+  for (const o of data.obstacles) obstacles.push({ ...o });
+  samples.length = 0;
+  for (const s of data.samples) samples.push({ ...s, collected: false });
+  resetLevel();
+}
+
+function updateMovingPlatforms(t) {
+  for (const p of platforms) {
+    if (p.type !== "moving") continue;
+    const prevX = p.x;
+    const prevY = p.y;
+    p.x = p.baseX + Math.sin(t * p.speed + p.phase) * p.moveX;
+    p.y = p.baseY + Math.cos(t * p.speed + p.phase) * p.moveY;
+    p.dx = p.x - prevX;
+    p.dy = p.y - prevY;
+  }
+}
+
+function drawMovingPlatforms() {
+  for (const p of platforms) {
+    if (p.type !== "moving") continue;
+    ctx.save();
+    ctx.fillStyle = "#292524";
+    ctx.strokeStyle = "#f97316";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(p.x, p.y, p.width, p.height, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    // Glowing magma trim underneath
+    ctx.fillStyle = "rgba(251, 146, 60, 0.55)";
+    ctx.fillRect(p.x + 8, p.y + p.height - 5, p.width - 16, 3);
+    ctx.restore();
   }
 }
 
@@ -233,9 +363,21 @@ function resetKeys() {
 function handleKeyChange(e, isPressed) {
   if (isPressed && e.repeat) return;
 
+  if (isPressed && levelState.status === "complete") {
+    if (e.code === "Enter" && currentLevelIndex < LEVELS.length - 1) {
+      loadLevel(currentLevelIndex + 2);
+      e.preventDefault();
+      return;
+    }
+    if (e.code === "KeyR" || e.code === "Enter") {
+      resetLevel();
+      e.preventDefault();
+      return;
+    }
+  }
   if (
     isPressed &&
-    (levelState.status === "complete" || levelState.status === "gameover") &&
+    levelState.status === "gameover" &&
     (e.code === "KeyR" || e.code === "Enter")
   ) {
     resetLevel();
@@ -1198,7 +1340,11 @@ function drawHUD() {
     ctx.textBaseline = "middle";
     ctx.fillStyle = "#4ade80";
     ctx.font = "bold 30px system-ui, -apple-system, sans-serif";
-    ctx.fillText("Level 1 Complete!", GAME_CONFIG.width / 2, GAME_CONFIG.height / 2 - 42);
+    ctx.fillText(
+      `Level ${LEVEL_CONFIG.level} Complete!`,
+      GAME_CONFIG.width / 2,
+      GAME_CONFIG.height / 2 - 42
+    );
 
     ctx.fillStyle = "#f8fafc";
     ctx.font = "16px system-ui, -apple-system, sans-serif";
@@ -1220,7 +1366,11 @@ function drawHUD() {
 
     ctx.fillStyle = "#fde047";
     ctx.font = "15px system-ui, -apple-system, sans-serif";
-    ctx.fillText("Press Enter or R to Replay", GAME_CONFIG.width / 2, GAME_CONFIG.height / 2 + 60);
+    const promptText =
+      currentLevelIndex < LEVELS.length - 1
+        ? "Press Enter for Level 2  •  R to Replay"
+        : "Press Enter or R to Replay";
+    ctx.fillText(promptText, GAME_CONFIG.width / 2, GAME_CONFIG.height / 2 + 60);
   }
   if (levelState.status === "gameover") {
     ctx.fillStyle = "rgba(10, 6, 5, 0.78)";
@@ -1264,6 +1414,7 @@ function render(timestamp) {
   animationTime = timestamp;
   const t = timestamp / 1000;
 
+  updateMovingPlatforms(t);
   updatePlayer(dt);
   updateVolcanicHazards(dt, t);
 
@@ -1281,6 +1432,7 @@ function render(timestamp) {
   drawMidgroundCliffs();
   drawLavaRiver(t);
   drawForegroundTerrain();
+  drawMovingPlatforms();
   drawExtractionZone(t);
   drawSteamVents(t);
   drawMagmaRocks();
