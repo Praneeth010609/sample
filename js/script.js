@@ -8,20 +8,34 @@ const GAME_CONFIG = {
   groundY: 455,
 };
 
+const LEVEL_CONFIG = {
+  level: 1,
+  name: "Outer Ridge",
+  hazardLevel: "Low",
+  lavaDamage: 10,
+  ventDamage: 8,
+};
+
 // Solid platforms matching the cliffs and stepping basalt rocks
 const platforms = [
   { x: 0, y: 455, width: 205, height: 145, type: "cliff" },
   { x: 595, y: 455, width: 205, height: 145, type: "cliff" },
-  { x: 261, y: 484, width: 68, height: 32, type: "rock" },
-  { x: 363, y: 470, width: 74, height: 34, type: "rock" },
-  { x: 472, y: 488, width: 66, height: 32, type: "rock" },
+  // Wide, low-hazard stepping basalt rocks across the chasm
+  { x: 245, y: 472, width: 88, height: 34, type: "rock" },
+  { x: 356, y: 462, width: 92, height: 34, type: "rock" },
+  { x: 471, y: 472, width: 88, height: 34, type: "rock" },
 ];
 
-// Solid volcanic boulder obstacles
+// Gentle steam vents (low hazard: long warning cycle, low damage)
+const steamVents = [
+  { x: 280, y: 472, width: 20, height: 58, cycle: 4.5, activeDuration: 1.1, phase: 0 },
+  { x: 505, y: 472, width: 20, height: 58, cycle: 5.0, activeDuration: 1.1, phase: 2.2 },
+];
+
+// Solid volcanic boulder obstacles (spaced out for easy navigation)
 const obstacles = [
-  { x: 26, y: 423, width: 34, height: 32 },
-  { x: 650, y: 419, width: 42, height: 36 },
-  { x: 728, y: 429, width: 32, height: 26 },
+  { x: 26, y: 425, width: 32, height: 30 },
+  { x: 690, y: 425, width: 36, height: 30 },
 ];
 
 // Collectible volcanic sample objects (glowing magma crystals)
@@ -120,6 +134,7 @@ const player = {
   walkCycle: 0,
   health: 100,
   maxHealth: 100,
+  invincibleTimer: 0,
   score: 0,
   isAlive: true,
 };
@@ -821,6 +836,42 @@ function drawPickupEffects() {
   ctx.globalAlpha = 1;
 }
 
+function drawSteamVents(t) {
+  for (const vent of steamVents) {
+    const cyclePos = (t + vent.phase) % vent.cycle;
+    const isActive = cyclePos < vent.activeDuration;
+    const isWarning = !isActive && cyclePos > vent.cycle - 0.8;
+
+    // Vent nozzle base
+    ctx.fillStyle = "#44403c";
+    ctx.fillRect(vent.x, vent.y - 6, vent.width, 8);
+
+    if (isWarning) {
+      // Gentle pulsing indicator before steam puffs
+      const warnAlpha = 0.35 + Math.sin(t * 16) * 0.25;
+      ctx.fillStyle = `rgba(251, 146, 60, ${warnAlpha})`;
+      ctx.beginPath();
+      ctx.ellipse(vent.x + vent.width / 2, vent.y - 10, 8, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    if (isActive) {
+      const grad = ctx.createLinearGradient(0, vent.y - 6, 0, vent.y - vent.height);
+      grad.addColorStop(0, "rgba(255, 237, 213, 0.72)");
+      grad.addColorStop(0.55, "rgba(253, 186, 116, 0.45)");
+      grad.addColorStop(1, "rgba(255, 255, 255, 0)");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(vent.x + 2, vent.y - 6);
+      ctx.lineTo(vent.x - 6, vent.y - vent.height);
+      ctx.lineTo(vent.x + vent.width + 6, vent.y - vent.height);
+      ctx.lineTo(vent.x + vent.width - 2, vent.y - 6);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+}
+
 function drawHUD() {
   const collectedCount = samples.filter((s) => s.collected).length;
   const totalCount = samples.length;
@@ -830,19 +881,42 @@ function drawHUD() {
   ctx.strokeStyle = "rgba(249, 115, 22, 0.65)";
   ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.roundRect(16, 16, 196, 56, 8);
+  ctx.roundRect(16, 16, 224, 88, 8);
   ctx.fill();
   ctx.stroke();
 
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
+  ctx.fillStyle = "#fdba74";
+  ctx.font = "bold 12px system-ui, -apple-system, sans-serif";
+  ctx.fillText(
+    `Level ${LEVEL_CONFIG.level}: ${LEVEL_CONFIG.name} (${LEVEL_CONFIG.hazardLevel} Hazard)`,
+    28,
+    24
+  );
+
   ctx.fillStyle = "#fde047";
   ctx.font = "bold 15px system-ui, -apple-system, sans-serif";
-  ctx.fillText(`Samples: ${collectedCount} / ${totalCount}`, 28, 25);
+  ctx.fillText(`Samples: ${collectedCount} / ${totalCount}`, 28, 44);
 
   ctx.fillStyle = "#f8fafc";
   ctx.font = "14px system-ui, -apple-system, sans-serif";
-  ctx.fillText(`Score: ${player.score}`, 28, 48);
+  ctx.fillText(`Score: ${player.score}`, 142, 45);
+
+  // Health bar
+  const barX = 28;
+  const barY = 72;
+  const barW = 198;
+  const barH = 12;
+  const healthRatio = Math.max(0, player.health / player.maxHealth);
+  ctx.fillStyle = "#292524";
+  ctx.beginPath();
+  ctx.roundRect(barX, barY, barW, barH, 4);
+  ctx.fill();
+  ctx.fillStyle = healthRatio > 0.4 ? "#22c55e" : "#f97316";
+  ctx.beginPath();
+  ctx.roundRect(barX, barY, barW * healthRatio, barH, 4);
+  ctx.fill();
 
   if (collectedCount === totalCount) {
     ctx.textAlign = "center";
@@ -876,6 +950,7 @@ function render(timestamp) {
   drawMidgroundCliffs();
   drawLavaRiver(t);
   drawForegroundTerrain();
+  drawSteamVents(t);
   drawSamples(t);
   drawPlayer(t);
   drawPickupEffects();
