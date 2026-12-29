@@ -42,10 +42,12 @@ const LEVELS = [
   {
     level: 2,
     name: "Shifting Caldera",
-    hazardLevel: "Medium",
-    timeLimit: 75,
-    lavaDamage: 15,
-    ventDamage: 12,
+    hazardLevel: "High",
+    timeLimit: 55,
+    lavaDamage: 20,
+    ventDamage: 16,
+    rockSpawnBase: 1.7,
+    rockSpawnMin: 0.45,
     platforms: [
       { x: 0, y: 455, width: 185, height: 145, type: "cliff" },
       { x: 615, y: 455, width: 185, height: 145, type: "cliff" },
@@ -145,6 +147,8 @@ function loadLevel(levelNumber) {
     timeLimit: data.timeLimit,
     lavaDamage: data.lavaDamage,
     ventDamage: data.ventDamage,
+    rockSpawnBase: data.rockSpawnBase ?? 2.5,
+    rockSpawnMin: data.rockSpawnMin ?? 0.75,
   };
   platforms.length = 0;
   for (const p of data.platforms) platforms.push({ ...p });
@@ -487,7 +491,10 @@ function updateVolcanicHazards(dt, t) {
       speedY: 160 + levelState.activity * 130 + Math.random() * 40,
       speedX: (Math.random() - 0.5) * 40,
     });
-    rockSpawnTimer = Math.max(0.75, 2.5 - levelState.activity * 1.55);
+    rockSpawnTimer = Math.max(
+      LEVEL_CONFIG.rockSpawnMin ?? 0.75,
+      (LEVEL_CONFIG.rockSpawnBase ?? 2.5) - levelState.activity * 1.45
+    );
   }
 
   // Update magma rocks and check collision with player
