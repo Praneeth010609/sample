@@ -12,6 +12,7 @@ const LEVEL_CONFIG = {
   level: 1,
   name: "Outer Ridge",
   hazardLevel: "Low",
+  timeLimit: 90, // seconds
   lavaDamage: 10,
   ventDamage: 8,
 };
@@ -21,10 +22,20 @@ const levelState = {
   allSamplesCollected: false,
   extractionZone: { x: 718, y: 407, width: 56, height: 48 },
   elapsedTime: 0,
+  timeRemaining: LEVEL_CONFIG.timeLimit,
+  failReason: "",
+  bestTime: null,
   activity: 0, // 0.0 (calm) -> 1.0 (intense)
   shakeTimer: 0,
   shakeIntensity: 0,
 };
+
+function formatTime(seconds) {
+  const s = Math.max(0, Math.ceil(seconds));
+  const mins = Math.floor(s / 60);
+  const secs = s % 60;
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
 
 // Falling magma rock hazards spawned by volcanic activity
 const magmaRocks = [];
@@ -42,6 +53,7 @@ function damagePlayer(amount) {
   triggerShake(7, 0.28);
   if (player.health <= 0) {
     player.isAlive = false;
+    levelState.failReason = "Out of Health!";
     levelState.status = "gameover";
   }
 }
@@ -50,6 +62,8 @@ function resetLevel() {
   levelState.status = "playing";
   levelState.allSamplesCollected = false;
   levelState.elapsedTime = 0;
+  levelState.timeRemaining = LEVEL_CONFIG.timeLimit;
+  levelState.failReason = "";
   levelState.activity = 0;
   levelState.shakeTimer = 0;
   levelState.shakeIntensity = 0;
@@ -278,6 +292,12 @@ function updateVolcanicHazards(dt, t) {
   if (levelState.status !== "playing") return;
 
   levelState.elapsedTime += dt;
+  levelState.timeRemaining = Math.max(0, levelState.timeRemaining - dt);
+  if (levelState.timeRemaining <= 0) {
+    levelState.failReason = "Time's Up!";
+    levelState.status = "gameover";
+    return;
+  }
   const collectedCount = samples.filter((s) => s.collected).length;
   // Activity increases with collected samples and elapsed time
   const sampleFactor = collectedCount / samples.length;
@@ -448,6 +468,9 @@ function updatePlayer(dt) {
     levelState.status = "complete";
     player.vx = 0;
     player.vy = 0;
+    if (levelState.bestTime === null || levelState.elapsedTime < levelState.bestTime) {
+      levelState.bestTime = levelState.elapsedTime;
+    }
   }
 
   // Advance walk animation proportional to movement speed
@@ -1135,6 +1158,30 @@ function drawHUD() {
     : `Objective: Collect samples (${collectedCount}/${totalCount})`;
   ctx.fillText(objText, 28, 92);
 
+  // Countdown timer & elapsed time badge (top-right)
+  const isLowTime = levelState.timeRemaining <= 15;
+  ctx.fillStyle = "rgba(20, 12, 10, 0.72)";
+  ctx.strokeStyle = isLowTime ? "#ef4444" : "rgba(249, 115, 22, 0.65)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(GAME_CONFIG.width - 172, 16, 156, 62, 8);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.textAlign = "right";
+  ctx.textBaseline = "top";
+  ctx.fillStyle = isLowTime ? "#f87171" : "#f8fafc";
+  ctx.font = "bold 20px system-ui, -apple-system, sans-serif";
+  ctx.fillText(formatTime(levelState.timeRemaining), GAME_CONFIG.width - 28, 24);
+
+  ctx.fillStyle = "#94a3b8";
+  ctx.font = "12px system-ui, -apple-system, sans-serif";
+  ctx.fillText(
+    `Elapsed: ${formatTime(levelState.elapsedTime)}`,
+    GAME_CONFIG.width - 28,
+    52
+  );
+
   if (levelState.status === "complete") {
     ctx.fillStyle = "rgba(10, 6, 5, 0.72)";
     ctx.fillRect(0, 0, GAME_CONFIG.width, GAME_CONFIG.height);
@@ -1151,19 +1198,29 @@ function drawHUD() {
     ctx.textBaseline = "middle";
     ctx.fillStyle = "#4ade80";
     ctx.font = "bold 30px system-ui, -apple-system, sans-serif";
-    ctx.fillText("Level 1 Complete!", GAME_CONFIG.width / 2, GAME_CONFIG.height / 2 - 36);
+    ctx.fillText("Level 1 Complete!", GAME_CONFIG.width / 2, GAME_CONFIG.height / 2 - 42);
 
     ctx.fillStyle = "#f8fafc";
-    ctx.font = "18px system-ui, -apple-system, sans-serif";
+    ctx.font = "16px system-ui, -apple-system, sans-serif";
     ctx.fillText(
       `Samples: ${collectedCount}/${totalCount}   •   Score: ${player.score}`,
       GAME_CONFIG.width / 2,
-      GAME_CONFIG.height / 2 + 12
+      GAME_CONFIG.height / 2 + 2
+    );
+
+    ctx.fillStyle = "#cbd5e1";
+    ctx.font = "14px system-ui, -apple-system, sans-serif";
+    const bestText =
+      levelState.bestTime !== null ? `  •  Best: ${formatTime(levelState.bestTime)}` : "";
+    ctx.fillText(
+      `Time: ${formatTime(levelState.elapsedTime)}${bestText}`,
+      GAME_CONFIG.width / 2,
+      GAME_CONFIG.height / 2 + 28
     );
 
     ctx.fillStyle = "#fde047";
     ctx.font = "15px system-ui, -apple-system, sans-serif";
-    ctx.fillText("Press Enter or R to Replay", GAME_CONFIG.width / 2, GAME_CONFIG.height / 2 + 54);
+    ctx.fillText("Press Enter or R to Replay", GAME_CONFIG.width / 2, GAME_CONFIG.height / 2 + 60);
   }
   if (levelState.status === "gameover") {
     ctx.fillStyle = "rgba(10, 6, 5, 0.78)";
@@ -1181,7 +1238,11 @@ function drawHUD() {
     ctx.textBaseline = "middle";
     ctx.fillStyle = "#f87171";
     ctx.font = "bold 30px system-ui, -apple-system, sans-serif";
-    ctx.fillText("Expedition Failed!", GAME_CONFIG.width / 2, GAME_CONFIG.height / 2 - 30);
+    ctx.fillText(
+      levelState.failReason || "Expedition Failed!",
+      GAME_CONFIG.width / 2,
+      GAME_CONFIG.height / 2 - 30
+    );
 
     ctx.fillStyle = "#f8fafc";
     ctx.font = "17px system-ui, -apple-system, sans-serif";
