@@ -394,20 +394,28 @@ function handleKeyChange(e, isPressed) {
       e.preventDefault();
       return;
     }
-    if (e.code === "KeyR" || e.code === "Enter") {
+    if (currentLevelIndex >= LEVELS.length - 1 && (e.code === "Enter" || e.code === "KeyR")) {
+      loadLevel(1);
+      e.preventDefault();
+      return;
+    }
+    if (e.code === "KeyR") {
       resetLevel();
       e.preventDefault();
       return;
     }
   }
-  if (
-    isPressed &&
-    levelState.status === "gameover" &&
-    (e.code === "KeyR" || e.code === "Enter")
-  ) {
-    resetLevel();
-    e.preventDefault();
-    return;
+  if (isPressed && levelState.status === "gameover") {
+    if (e.code === "KeyR" || e.code === "Enter") {
+      resetLevel();
+      e.preventDefault();
+      return;
+    }
+    if (e.code === "KeyN") {
+      loadLevel(1);
+      e.preventDefault();
+      return;
+    }
   }
 
   switch (e.code) {
@@ -1409,12 +1417,12 @@ function drawHUD() {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillStyle = "#4ade80";
-    ctx.font = "bold 30px system-ui, -apple-system, sans-serif";
-    ctx.fillText(
-      `Level ${LEVEL_CONFIG.level} Complete!`,
-      GAME_CONFIG.width / 2,
-      GAME_CONFIG.height / 2 - 42
-    );
+    ctx.font = "bold 28px system-ui, -apple-system, sans-serif";
+    const winTitle =
+      currentLevelIndex >= LEVELS.length - 1
+        ? "Expedition Complete! You Win!"
+        : `Level ${LEVEL_CONFIG.level} Complete!`;
+    ctx.fillText(winTitle, GAME_CONFIG.width / 2, GAME_CONFIG.height / 2 - 42);
 
     ctx.fillStyle = "#f8fafc";
     ctx.font = "16px system-ui, -apple-system, sans-serif";
@@ -1447,7 +1455,7 @@ function drawHUD() {
     const promptText =
       currentLevelIndex < LEVELS.length - 1
         ? "Press Enter for Level 2  •  R to Replay"
-        : "Press Enter or R to Replay";
+        : "Press Enter or R to Restart Game";
     ctx.fillText(promptText, GAME_CONFIG.width / 2, GAME_CONFIG.height / 2 + 70);
   }
   if (levelState.status === "gameover") {
@@ -1481,8 +1489,12 @@ function drawHUD() {
     );
 
     ctx.fillStyle = "#fde047";
-    ctx.font = "15px system-ui, -apple-system, sans-serif";
-    ctx.fillText("Press Enter or R to Retry", GAME_CONFIG.width / 2, GAME_CONFIG.height / 2 + 52);
+    ctx.font = "14px system-ui, -apple-system, sans-serif";
+    ctx.fillText(
+      "Enter / R to Retry Level  •  N to Restart Game",
+      GAME_CONFIG.width / 2,
+      GAME_CONFIG.height / 2 + 52
+    );
   }
   ctx.restore();
 }
