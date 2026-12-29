@@ -16,6 +16,30 @@ const LEVEL_CONFIG = {
   ventDamage: 8,
 };
 
+const levelState = {
+  status: "playing", // "playing" | "complete"
+  allSamplesCollected: false,
+  extractionZone: { x: 718, y: 407, width: 56, height: 48 },
+};
+
+function resetLevel() {
+  levelState.status = "playing";
+  levelState.allSamplesCollected = false;
+  player.x = 120;
+  player.y = GAME_CONFIG.groundY - player.height;
+  player.vx = 0;
+  player.vy = 0;
+  player.facing = 1;
+  player.health = player.maxHealth;
+  player.score = 0;
+  player.isAlive = true;
+  player.invincibleTimer = 0;
+  pickupPopups.length = 0;
+  pickupParticles.length = 0;
+  for (const s of samples) s.collected = false;
+  resetKeys();
+}
+
 // Solid platforms matching the cliffs and stepping basalt rocks
 const platforms = [
   { x: 0, y: 455, width: 205, height: 145, type: "cliff" },
@@ -165,6 +189,16 @@ function resetKeys() {
 function handleKeyChange(e, isPressed) {
   if (isPressed && e.repeat) return;
 
+  if (
+    isPressed &&
+    levelState.status === "complete" &&
+    (e.code === "KeyR" || e.code === "Enter")
+  ) {
+    resetLevel();
+    e.preventDefault();
+    return;
+  }
+
   switch (e.code) {
     case "ArrowLeft":
     case "KeyA":
@@ -211,7 +245,7 @@ function approach(current, target, maxDelta) {
 }
 
 function updatePlayer(dt) {
-  if (!player.isAlive) return;
+  if (!player.isAlive || levelState.status === "complete") return;
 
   let moveX = 0;
   let moveY = 0;
@@ -278,6 +312,15 @@ function updatePlayer(dt) {
   // Collect volcanic samples on overlap
   detectSamplePickups();
   updatePickupEffects(dt);
+
+  // Check Level 1 objective & completion conditions
+  if (!levelState.allSamplesCollected) {
+    levelState.allSamplesCollected = samples.every((s) => s.collected);
+  } else if (isColliding(player, levelState.extractionZone)) {
+    levelState.status = "complete";
+    player.vx = 0;
+    player.vy = 0;
+  }
 
   // Advance walk animation proportional to movement speed
   const speedMag = Math.hypot(player.vx, player.vy);
@@ -872,6 +915,41 @@ function drawSteamVents(t) {
   }
 }
 
+function drawExtractionZone(t) {
+  const z = levelState.extractionZone;
+  const ready = levelState.allSamplesCollected;
+  const cx = z.x + z.width / 2;
+  const pulse = 0.65 + Math.sin(t * 4) * 0.25;
+
+  ctx.save();
+  // Vertical beacon light column
+  const beam = ctx.createLinearGradient(0, z.y + z.height, 0, z.y - 95);
+  if (ready) {
+    beam.addColorStop(0, `rgba(34, 197, 94, ${0.42 * pulse})`);
+    beam.addColorStop(1, "rgba(34, 197, 94, 0)");
+  } else {
+    beam.addColorStop(0, "rgba(148, 163, 184, 0.16)");
+    beam.addColorStop(1, "rgba(148, 163, 184, 0)");
+  }
+  ctx.fillStyle = beam;
+  ctx.fillRect(z.x, z.y - 95, z.width, z.height + 95);
+
+  // Extraction pad on cliff
+  ctx.fillStyle = ready ? "#166534" : "#334155";
+  ctx.fillRect(z.x, z.y + z.height - 6, z.width, 6);
+  ctx.strokeStyle = ready ? "#4ade80" : "#64748b";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(z.x, z.y + z.height - 6, z.width, 6);
+
+  // Label above pad
+  ctx.textAlign = "center";
+  ctx.textBaseline = "bottom";
+  ctx.font = "bold 11px system-ui, -apple-system, sans-serif";
+  ctx.fillStyle = ready ? "#86efac" : "#94a3b8";
+  ctx.fillText(ready ? "EXTRACT!" : "EXIT", cx, z.y - 6 + (ready ? Math.sin(t * 5) * 3 : 0));
+  ctx.restore();
+}
+
 function drawHUD() {
   const collectedCount = samples.filter((s) => s.collected).length;
   const totalCount = samples.length;
@@ -881,7 +959,7 @@ function drawHUD() {
   ctx.strokeStyle = "rgba(249, 115, 22, 0.65)";
   ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.roundRect(16, 16, 224, 88, 8);
+  ctx.roundRect(16, 16, 250, 108, 8);
   ctx.fill();
   ctx.stroke();
 
@@ -901,12 +979,12 @@ function drawHUD() {
 
   ctx.fillStyle = "#f8fafc";
   ctx.font = "14px system-ui, -apple-system, sans-serif";
-  ctx.fillText(`Score: ${player.score}`, 142, 45);
+  ctx.fillText(`Score: ${player.score}`, 152, 45);
 
   // Health bar
   const barX = 28;
-  const barY = 72;
-  const barW = 198;
+  const barY = 70;
+  const barW = 224;
   const barH = 12;
   const healthRatio = Math.max(0, player.health / player.maxHealth);
   ctx.fillStyle = "#292524";
@@ -918,20 +996,43 @@ function drawHUD() {
   ctx.roundRect(barX, barY, barW * healthRatio, barH, 4);
   ctx.fill();
 
-  if (collectedCount === totalCount) {
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillStyle = "rgba(20, 12, 10, 0.78)";
-    ctx.strokeStyle = "#fde047";
-    ctx.lineWidth = 2;
+  // Current objective status
+  ctx.font = "12px system-ui, -apple-system, sans-serif";
+  ctx.fillStyle = levelState.allSamplesCollected ? "#86efac" : "#cbd5e1";
+  const objText = levelState.allSamplesCollected
+    ? "Objective: Reach the Extraction Beacon!"
+    : `Objective: Collect samples (${collectedCount}/${totalCount})`;
+  ctx.fillText(objText, 28, 92);
+
+  if (levelState.status === "complete") {
+    ctx.fillStyle = "rgba(10, 6, 5, 0.72)";
+    ctx.fillRect(0, 0, GAME_CONFIG.width, GAME_CONFIG.height);
+
+    ctx.fillStyle = "#1c0f0b";
+    ctx.strokeStyle = "#4ade80";
+    ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.roundRect(GAME_CONFIG.width / 2 - 150, 20, 300, 44, 10);
+    ctx.roundRect(GAME_CONFIG.width / 2 - 190, GAME_CONFIG.height / 2 - 90, 380, 180, 14);
     ctx.fill();
     ctx.stroke();
 
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#4ade80";
+    ctx.font = "bold 30px system-ui, -apple-system, sans-serif";
+    ctx.fillText("Level 1 Complete!", GAME_CONFIG.width / 2, GAME_CONFIG.height / 2 - 36);
+
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "18px system-ui, -apple-system, sans-serif";
+    ctx.fillText(
+      `Samples: ${collectedCount}/${totalCount}   •   Score: ${player.score}`,
+      GAME_CONFIG.width / 2,
+      GAME_CONFIG.height / 2 + 12
+    );
+
     ctx.fillStyle = "#fde047";
-    ctx.font = "bold 18px system-ui, -apple-system, sans-serif";
-    ctx.fillText("All Samples Collected!", GAME_CONFIG.width / 2, 42);
+    ctx.font = "15px system-ui, -apple-system, sans-serif";
+    ctx.fillText("Press Enter or R to Replay", GAME_CONFIG.width / 2, GAME_CONFIG.height / 2 + 54);
   }
   ctx.restore();
 }
@@ -950,6 +1051,7 @@ function render(timestamp) {
   drawMidgroundCliffs();
   drawLavaRiver(t);
   drawForegroundTerrain();
+  drawExtractionZone(t);
   drawSteamVents(t);
   drawSamples(t);
   drawPlayer(t);
