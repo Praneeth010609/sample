@@ -638,6 +638,12 @@ function updatePlayer(dt) {
     levelState.status = "complete";
     player.vx = 0;
     player.vy = 0;
+    const sampleScore = player.score;
+    const timeBonus = Math.round(levelState.timeRemaining * 10);
+    const healthBonus = Math.round(player.health * 2);
+    const totalScore = sampleScore + timeBonus + healthBonus;
+    player.score = totalScore;
+    levelState.scoreBreakdown = { sampleScore, timeBonus, healthBonus, totalScore };
     if (levelState.bestTime === null || levelState.elapsedTime < levelState.bestTime) {
       levelState.bestTime = levelState.elapsedTime;
     }
@@ -1376,20 +1382,28 @@ function drawHUD() {
 
     ctx.fillStyle = "#f8fafc";
     ctx.font = "16px system-ui, -apple-system, sans-serif";
+    const sb = levelState.scoreBreakdown;
+    const summaryText = sb
+      ? `Samples: +${sb.sampleScore}  •  Time: +${sb.timeBonus}  •  Health: +${sb.healthBonus}`
+      : `Samples: ${collectedCount}/${totalCount}   •   Score: ${player.score}`;
+    ctx.fillText(summaryText, GAME_CONFIG.width / 2, GAME_CONFIG.height / 2 + 2);
+
+    ctx.fillStyle = "#fde047";
+    ctx.font = "bold 17px system-ui, -apple-system, sans-serif";
     ctx.fillText(
-      `Samples: ${collectedCount}/${totalCount}   •   Score: ${player.score}`,
+      `Total Score: ${player.score}`,
       GAME_CONFIG.width / 2,
-      GAME_CONFIG.height / 2 + 2
+      GAME_CONFIG.height / 2 + 26
     );
 
     ctx.fillStyle = "#cbd5e1";
-    ctx.font = "14px system-ui, -apple-system, sans-serif";
+    ctx.font = "13px system-ui, -apple-system, sans-serif";
     const bestText =
       levelState.bestTime !== null ? `  •  Best: ${formatTime(levelState.bestTime)}` : "";
     ctx.fillText(
       `Time: ${formatTime(levelState.elapsedTime)}${bestText}`,
       GAME_CONFIG.width / 2,
-      GAME_CONFIG.height / 2 + 28
+      GAME_CONFIG.height / 2 + 46
     );
 
     ctx.fillStyle = "#fde047";
@@ -1398,7 +1412,7 @@ function drawHUD() {
       currentLevelIndex < LEVELS.length - 1
         ? "Press Enter for Level 2  •  R to Replay"
         : "Press Enter or R to Replay";
-    ctx.fillText(promptText, GAME_CONFIG.width / 2, GAME_CONFIG.height / 2 + 60);
+    ctx.fillText(promptText, GAME_CONFIG.width / 2, GAME_CONFIG.height / 2 + 70);
   }
   if (levelState.status === "gameover") {
     ctx.fillStyle = "rgba(10, 6, 5, 0.78)";
