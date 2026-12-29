@@ -4,8 +4,36 @@ const ctx = canvas.getContext("2d");
 const GAME_CONFIG = {
   width: 800,
   height: 600,
-  backgroundColor: "#0f172a",
 };
+
+let animationTime = 0;
+
+// Ember particles rising from the volcano and lava
+const embers = Array.from({ length: 45 }, () => createEmber(true));
+
+// Drifting volcanic smoke puffs
+const smokePuffs = Array.from({ length: 12 }, (_, i) => ({
+  x: 400 + (Math.random() - 0.5) * 80,
+  y: 120 - i * 18,
+  radius: 26 + Math.random() * 28,
+  speedX: 8 + Math.random() * 14,
+  speedY: -12 - Math.random() * 12,
+  alpha: 0.12 + Math.random() * 0.16,
+  phase: Math.random() * Math.PI * 2,
+}));
+
+function createEmber(randomY = false) {
+  return {
+    x: Math.random() * GAME_CONFIG.width,
+    y: randomY ? Math.random() * GAME_CONFIG.height : GAME_CONFIG.height - 60 + Math.random() * 40,
+    size: 1.5 + Math.random() * 2.5,
+    speedY: 25 + Math.random() * 55,
+    drift: (Math.random() - 0.5) * 24,
+    alpha: 0.5 + Math.random() * 0.5,
+    flickerSpeed: 3 + Math.random() * 5,
+    color: Math.random() > 0.35 ? "#ff9f1c" : "#ff4d00",
+  };
+}
 
 function configureCanvas() {
   const dpr = window.devicePixelRatio || 1;
@@ -14,51 +42,335 @@ function configureCanvas() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 
-function clearScreen() {
-  ctx.fillStyle = GAME_CONFIG.backgroundColor;
+function drawSky(t) {
+  const sky = ctx.createLinearGradient(0, 0, 0, GAME_CONFIG.height);
+  sky.addColorStop(0, "#140b14");
+  sky.addColorStop(0.32, "#2f121a");
+  sky.addColorStop(0.62, "#6b1f18");
+  sky.addColorStop(0.85, "#b83b14");
+  sky.addColorStop(1, "#f97316");
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, GAME_CONFIG.width, GAME_CONFIG.height);
+
+  // Pulsing volcanic horizon glow
+  const pulse = 0.25 + Math.sin(t * 1.4) * 0.06;
+  const glow = ctx.createRadialGradient(400, 175, 20, 400, 175, 340);
+  glow.addColorStop(0, `rgba(255, 160, 40, ${pulse + 0.15})`);
+  glow.addColorStop(0.5, `rgba(220, 60, 15, ${pulse})`);
+  glow.addColorStop(1, "rgba(0, 0, 0, 0)");
+  ctx.fillStyle = glow;
   ctx.fillRect(0, 0, GAME_CONFIG.width, GAME_CONFIG.height);
 }
 
-function drawStartScreen() {
-  clearScreen();
+function drawSmoke(dt, t) {
+  for (const puff of smokePuffs) {
+    puff.x += puff.speedX * dt + Math.sin(t + puff.phase) * 6 * dt;
+    puff.y += puff.speedY * dt;
+    puff.radius += 5 * dt;
 
-  // Subtle grid background
-  ctx.strokeStyle = "rgba(56, 189, 248, 0.1)";
-  ctx.lineWidth = 1;
-  const gridSize = 40;
-  for (let x = 0; x <= GAME_CONFIG.width; x += gridSize) {
+    if (puff.y + puff.radius < -40 || puff.x - puff.radius > GAME_CONFIG.width + 60) {
+      puff.x = 400 + (Math.random() - 0.5) * 70;
+      puff.y = 148 + Math.random() * 16;
+      puff.radius = 22 + Math.random() * 16;
+      puff.alpha = 0.14 + Math.random() * 0.14;
+    }
+
+    const grad = ctx.createRadialGradient(
+      puff.x,
+      puff.y,
+      puff.radius * 0.2,
+      puff.x,
+      puff.y,
+      puff.radius
+    );
+    grad.addColorStop(0, `rgba(38, 26, 26, ${puff.alpha})`);
+    grad.addColorStop(1, "rgba(38, 26, 26, 0)");
+    ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, GAME_CONFIG.height);
+    ctx.arc(puff.x, puff.y, puff.radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawDistantMountains() {
+  // Back range
+  ctx.fillStyle = "#2b1215";
+  ctx.beginPath();
+  ctx.moveTo(0, 420);
+  ctx.lineTo(95, 310);
+  ctx.lineTo(190, 365);
+  ctx.lineTo(285, 290);
+  ctx.lineTo(520, 295);
+  ctx.lineTo(630, 355);
+  ctx.lineTo(720, 280);
+  ctx.lineTo(800, 340);
+  ctx.lineTo(800, 600);
+  ctx.lineTo(0, 600);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawVolcano(t) {
+  // Main volcano cone
+  const coneGrad = ctx.createLinearGradient(400, 140, 400, 470);
+  coneGrad.addColorStop(0, "#3d1812");
+  coneGrad.addColorStop(0.55, "#231010");
+  coneGrad.addColorStop(1, "#160a0a");
+  ctx.fillStyle = coneGrad;
+
+  ctx.beginPath();
+  ctx.moveTo(140, 470);
+  ctx.lineTo(315, 225);
+  ctx.lineTo(350, 152);
+  ctx.lineTo(450, 152);
+  ctx.lineTo(490, 235);
+  ctx.lineTo(665, 470);
+  ctx.closePath();
+  ctx.fill();
+
+  // Crater rim glow
+  const rimPulse = 0.8 + Math.sin(t * 2.5) * 0.15;
+  ctx.fillStyle = `rgba(255, 130, 20, ${rimPulse})`;
+  ctx.beginPath();
+  ctx.ellipse(400, 154, 48, 9, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = "#fde047";
+  ctx.beginPath();
+  ctx.ellipse(400, 153, 28, 4.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Flowing lava streams down the volcano
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+
+  const drawLavaStream = (points, width, color) => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    ctx.moveTo(points[0][0], points[0][1]);
+    for (let i = 1; i < points.length; i++) {
+      ctx.lineTo(points[i][0], points[i][1]);
+    }
+    ctx.stroke();
+  };
+
+  const leftStream = [
+    [378, 158],
+    [360, 210],
+    [340, 260],
+    [318, 315],
+    [292, 375],
+    [262, 445],
+  ];
+  const centerStream = [
+    [412, 160],
+    [420, 220],
+    [408, 285],
+    [428, 355],
+    [415, 430],
+    [432, 475],
+  ];
+  const rightStream = [
+    [436, 158],
+    [460, 218],
+    [475, 275],
+    [515, 345],
+    [535, 420],
+    [560, 470],
+  ];
+
+  // Outer glow
+  ctx.shadowColor = "#ff5500";
+  ctx.shadowBlur = 14;
+  drawLavaStream(leftStream, 10, "#ea580c");
+  drawLavaStream(centerStream, 12, "#ea580c");
+  drawLavaStream(rightStream, 8, "#ea580c");
+
+  // Hot inner core
+  ctx.shadowBlur = 0;
+  drawLavaStream(leftStream, 4, "#fde047");
+  drawLavaStream(centerStream, 5, "#fef08a");
+  drawLavaStream(rightStream, 3.5, "#fde047");
+  ctx.restore();
+}
+
+function drawMidgroundCliffs() {
+  // Left dark ridge
+  ctx.fillStyle = "#1c0e0e";
+  ctx.beginPath();
+  ctx.moveTo(0, 390);
+  ctx.lineTo(80, 360);
+  ctx.lineTo(155, 405);
+  ctx.lineTo(235, 435);
+  ctx.lineTo(290, 480);
+  ctx.lineTo(0, 480);
+  ctx.closePath();
+  ctx.fill();
+
+  // Right dark ridge
+  ctx.beginPath();
+  ctx.moveTo(800, 385);
+  ctx.lineTo(710, 360);
+  ctx.lineTo(640, 400);
+  ctx.lineTo(575, 440);
+  ctx.lineTo(510, 485);
+  ctx.lineTo(800, 485);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawLavaRiver(t) {
+  const lavaTop = 472;
+  const lavaGrad = ctx.createLinearGradient(0, lavaTop, 0, GAME_CONFIG.height);
+  lavaGrad.addColorStop(0, "#fb923c");
+  lavaGrad.addColorStop(0.28, "#ea580c");
+  lavaGrad.addColorStop(0.7, "#b91c1c");
+  lavaGrad.addColorStop(1, "#7f1d1d");
+  ctx.fillStyle = lavaGrad;
+  ctx.fillRect(0, lavaTop, GAME_CONFIG.width, GAME_CONFIG.height - lavaTop);
+
+  // Shimmering molten ripples
+  ctx.strokeStyle = "rgba(254, 240, 138, 0.5)";
+  ctx.lineWidth = 2.5;
+  for (let i = 0; i < 6; i++) {
+    const y = lavaTop + 12 + i * 16;
+    const offset = Math.sin(t * 1.8 + i * 1.3) * 18;
+    ctx.beginPath();
+    ctx.moveTo(120 + i * 35 + offset, y);
+    ctx.quadraticCurveTo(220 + i * 35 + offset, y - 5, 310 + i * 35 + offset, y);
     ctx.stroke();
   }
-  for (let y = 0; y <= GAME_CONFIG.height; y += gridSize) {
+}
+
+function drawForegroundTerrain() {
+  // Left expedition cliff ledge
+  ctx.fillStyle = "#120909";
+  ctx.beginPath();
+  ctx.moveTo(0, 455);
+  ctx.lineTo(190, 455);
+  ctx.lineTo(225, 488);
+  ctx.lineTo(205, 540);
+  ctx.lineTo(240, 600);
+  ctx.lineTo(0, 600);
+  ctx.closePath();
+  ctx.fill();
+
+  // Warm rim highlight on left ledge
+  ctx.strokeStyle = "#9a3412";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(0, 456);
+  ctx.lineTo(190, 456);
+  ctx.stroke();
+
+  // Right expedition cliff ledge
+  ctx.fillStyle = "#120909";
+  ctx.beginPath();
+  ctx.moveTo(800, 455);
+  ctx.lineTo(610, 455);
+  ctx.lineTo(575, 492);
+  ctx.lineTo(595, 545);
+  ctx.lineTo(560, 600);
+  ctx.lineTo(800, 600);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.strokeStyle = "#9a3412";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(610, 456);
+  ctx.lineTo(800, 456);
+  ctx.stroke();
+
+  // Stepping basalt rocks across the lava chasm
+  const rocks = [
+    { x: 295, y: 492, w: 68, h: 24 },
+    { x: 400, y: 478, w: 74, h: 26 },
+    { x: 505, y: 496, w: 66, h: 24 },
+  ];
+
+  for (const rock of rocks) {
+    ctx.fillStyle = "#1a0d0d";
     ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(GAME_CONFIG.width, y);
+    ctx.moveTo(rock.x - rock.w / 2, rock.y + 4);
+    ctx.lineTo(rock.x - rock.w / 2 + 10, rock.y - 8);
+    ctx.lineTo(rock.x + rock.w / 2 - 10, rock.y - 8);
+    ctx.lineTo(rock.x + rock.w / 2, rock.y + 4);
+    ctx.lineTo(rock.x + rock.w / 2 - 12, rock.y + rock.h);
+    ctx.lineTo(rock.x - rock.w / 2 + 12, rock.y + rock.h);
+    ctx.closePath();
+    ctx.fill();
+
+    // Top basalt edge highlight
+    ctx.strokeStyle = "#c2410c";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(rock.x - rock.w / 2 + 10, rock.y - 8);
+    ctx.lineTo(rock.x + rock.w / 2 - 10, rock.y - 8);
     ctx.stroke();
   }
 
-  // Title text
-  ctx.fillStyle = "#f8fafc";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.font = "bold 40px system-ui, -apple-system, sans-serif";
-  ctx.fillText("Game Screen Ready", GAME_CONFIG.width / 2, GAME_CONFIG.height / 2 - 20);
+  // Expedition marker flag on left cliff
+  ctx.strokeStyle = "#d6d3d1";
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(78, 455);
+  ctx.lineTo(78, 412);
+  ctx.stroke();
 
-  ctx.fillStyle = "#94a3b8";
-  ctx.font = "18px system-ui, -apple-system, sans-serif";
-  ctx.fillText("800 × 600 HTML5 Canvas", GAME_CONFIG.width / 2, GAME_CONFIG.height / 2 + 28);
+  ctx.fillStyle = "#facc15";
+  ctx.beginPath();
+  ctx.moveTo(79, 412);
+  ctx.lineTo(108, 421);
+  ctx.lineTo(79, 430);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawEmbers(dt, t) {
+  for (let i = 0; i < embers.length; i++) {
+    const e = embers[i];
+    e.y -= e.speedY * dt;
+    e.x += (e.drift + Math.sin(t * 2 + i) * 10) * dt;
+
+    if (e.y < -10 || e.x < -10 || e.x > GAME_CONFIG.width + 10) {
+      embers[i] = createEmber(false);
+      continue;
+    }
+
+    const flicker = 0.6 + 0.4 * Math.sin(t * e.flickerSpeed + i);
+    ctx.fillStyle = e.color;
+    ctx.globalAlpha = e.alpha * flicker;
+    ctx.beginPath();
+    ctx.arc(e.x, e.y, e.size, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function render(timestamp) {
+  const dt = Math.min((timestamp - animationTime) / 1000 || 0.016, 0.05);
+  animationTime = timestamp;
+  const t = timestamp / 1000;
+
+  drawSky(t);
+  drawSmoke(dt, t);
+  drawDistantMountains();
+  drawVolcano(t);
+  drawMidgroundCliffs();
+  drawLavaRiver(t);
+  drawForegroundTerrain();
+  drawEmbers(dt, t);
+
+  requestAnimationFrame(render);
 }
 
 function init() {
   configureCanvas();
-  drawStartScreen();
+  requestAnimationFrame(render);
 }
 
-window.addEventListener("resize", () => {
-  configureCanvas();
-  drawStartScreen();
-});
-
+window.addEventListener("resize", configureCanvas);
 document.addEventListener("DOMContentLoaded", init);
